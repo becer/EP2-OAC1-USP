@@ -10,6 +10,21 @@ FileBuffer: .space 4
 # Vetor com ate 64 inst de 4 bytes
 programa: .space 256
 
+# Vetor para armazenar o numero de instrucoes
+num_instrucoes: .word 1
+
+# Vetor para simular a RAM posteriormente
+memoria: .space 1024
+
+# Vetor para simular os registradores (32 words, R[k] = k*4)
+registradores: .space 128
+
+# Variaveis que guardam o endereco da proxima instrucao e a palavra de 32 bits do ciclo atual
+PC_simulado: .word 0
+IR_simulado: .word 0
+
+	
+	
 ## Anotações
 # s1 <- tamanho da instrução em leitura
 # s2 <- buffer temporário de instrução em leitura
@@ -210,3 +225,94 @@ end:
 
     li $v0, 10
     syscall
+
+reset_maquina:
+	#loop de 32 words para zerar os registradores
+	#loop de 256 words para zerar a memoria
+	#zera PC_simulado e IR_simulado
+	#copia ~programa~ para o inicio de ~memoria~  
+	
+	li $t0, 0 #controle pro loop inicial
+	la $t1, registradores #carrega endereco inicial do vetor
+
+	inicio_loop_reg:	
+		beq $t0, 128, fim_loop_reg #loop para zerar os 32words de registradores
+
+		addu $t2, $t1, $t0 #endereco = base + offset
+		sw $zero, 0($t2) #salvo 0 no deslocamento exato(em t2)
+	
+		addi $t0, $t0, 4
+		j inicio_loop_reg
+
+	fim_loop_reg:
+
+	move $t0, $zero	
+	la $t1, memoria
+	
+	inicio_loop_mem:	
+
+		beq $t0, 1024, fim_loop_mem
+
+		addu $t2, $t1, $t0
+		sw $zero, 0($t2)
+
+		addi $t0, $t0, 4
+		j inicio_loop_mem
+
+	fim_loop_mem:
+
+	la $t0, PC_simulado
+	sw $zero, 0($t0)
+
+	la $t0, IR_simulado
+	sw $zero, 0($t0)
+
+	move $t0, $zero
+	lw $t1, num_instrucoes
+	sll $t1, $t1, 2 #convertendo o N de instrucoes p bytes pra ser o limite do loop
+	la $t2, programa
+	la $t3, memoria
+	
+	inicio_loop_copia:
+		beq $t0, $t1, fim_loop_copia
+
+		#carrego a palavra em base_programa + offset
+		addu $t4, $t2, $t0
+		lw $t5, 0($t4)
+
+		#gravo a palavra em base_memoria + offset
+		addu $t4, $t3, $t0
+		sw $t5, 0($t4)
+
+		addi $t0, $t0, 4
+	
+		j inicio_loop_copia
+	fim_loop_copia:	
+	
+	jr $ra
+
+
+ler_reg:
+	#leio entrada a0 = indice do registrador(0..31)
+	#a saida v0 e o valor 32bits em R[$a0]
+	sll $t0, $a0, 2
+	la $t1, registradores
+	addu $t0, $t0, $t1
+	lw $v0, 0($t0)
+	jr $ra
+
+escrever_reg:
+	#leio o numero do registrador a0(0..31)
+	#leio o valor a gravar em a1
+
+	beq $a0, $zero, escrever_reg_fim #verifica se a0 = 0, se sim, nao escreve
+	sll $t0, $a0, 2 #converte em bytes
+
+	la $t1, registradores
+	addu $t1, $t1, $t0 #carrego endereco base + offset = local exato para escrever o valor no registrador
+
+	sw $a1, 0($t1) #escrevo o valor no registrador em si
+
+	escrever_reg_fim:	
+	jr $ra
+
