@@ -11,7 +11,7 @@ FileBuffer: .space 4
 programa: .space 256
 
 # Vetor para armazenar o numero de instrucoes
-num_instrucoes: .word 1
+num_instrucoes: .word 0
 
 # Vetor para simular a RAM posteriormente
 memoria: .space 1024
@@ -171,6 +171,7 @@ check_program:
     # empty program sanity check
     beq $s3, $zero, empty_program
 
+    sw $s3, num_instrucoes # salva total de instrucoes lidas
     move $s5, $zero # success
     j close_file
 
@@ -220,6 +221,11 @@ print_result:
 print_count:
 
     move $a0, $s3
+
+    # executa simulacao apenas se leitura do arquivo teve sucesso
+    bne $s5, $zero, end
+    jal reset_maquina
+    jal executar_programa
 
 end:
 
@@ -315,4 +321,255 @@ escrever_reg:
 
 	escrever_reg_fim:	
 	jr $ra
+
+ler_palavra:
+	#leio entrada a0 = endereco em bytes, a1 = tipo (0 = FETCH, 1 = LW)
+	#saida v0 = palavra lida, v1 = status (0 = ok, 1 = desalinhado, 2 = fora da faixa)
+
+	#verifica alinhamento (multiplo de 4 -> 2 ultimos bits tem que ser 0)
+	andi $t0, $a0, 3
+	bne $t0, $zero, ler_palavra_erro_alinhamento
+
+	#se a1 != 0, checa faixa de dados (LW)
+	bne $a1, $zero, ler_palavra_check_lw
+
+	#faixa FETCH: 0 <= a0 < num_instrucoes * 4
+	slt $t0, $a0, $zero
+	bne $t0, $zero, ler_palavra_erro_faixa
+
+	lw $t1, num_instrucoes
+	sll $t1, $t1, 2 #limite em bytes do programa
+	slt $t0, $a0, $t1
+	beq $t0, $zero, ler_palavra_erro_faixa
+
+	j ler_palavra_ok
+
+	ler_palavra_check_lw:
+	#faixa LW (dados): 256 <= a0 <= 1020
+	slti $t0, $a0, 256
+	bne $t0, $zero, ler_palavra_erro_faixa
+
+	slti $t0, $a0, 1024
+	beq $t0, $zero, ler_palavra_erro_faixa
+
+	ler_palavra_ok:
+	la $t1, memoria
+	addu $t1, $t1, $a0 #carrega endereco base + offset na memoria simulada
+	lw $v0, 0($t1)
+	move $v1, $zero #status ok
+	jr $ra
+
+	ler_palavra_erro_alinhamento:
+	move $v0, $zero
+	li $v1, 1 #erro de alinhamento
+	jr $ra
+
+	ler_palavra_erro_faixa:
+	move $v0, $zero
+	li $v1, 2 #erro de endereco fora da faixa
+	jr $ra
+
+escrever_palavra:
+	#leio entrada a0 = endereco em bytes, a1 = valor 32bits a gravar
+	#saida v1 = status (0 = ok, 1 = desalinhado, 2 = fora da faixa)
+
+	#verifica alinhamento (multiplo de 4 -> 2 ultimos bits tem que ser 0)
+	andi $t0, $a0, 3
+	bne $t0, $zero, escrever_palavra_erro_alinhamento
+
+	#faixa SW (dados): 256 <= a0 <= 1020
+	slti $t0, $a0, 256
+	bne $t0, $zero, escrever_palavra_erro_faixa
+
+	slti $t0, $a0, 1024
+	beq $t0, $zero, escrever_palavra_erro_faixa
+
+	la $t1, memoria
+	addu $t1, $t1, $a0 #carrega endereco base + offset na memoria simulada
+	sw $a1, 0($t1) #grava valor na memoria simulada
+	move $v1, $zero #status ok
+	jr $ra
+
+	escrever_palavra_erro_alinhamento:
+	li $v1, 1 #erro de alinhamento
+	jr $ra
+
+	escrever_palavra_erro_faixa:
+	li $v1, 2 #erro de endereco fora da faixa
+	jr $ra
+
+executar_programa:
+	#ciclo Fetch-Decode-Execute das instrucoes carregadas em memoria
+	#saida v0 = status (0 = ok, 1 = erro fetch, 2 = inst invalida, 3 = erro lw, 4 = erro sw)
+
+	#prologo: salva $ra e $s0..$s5 na pilha
+	addi $sp, $sp, -28
+	sw $ra, 24($sp)
+	sw $s0, 20($sp)
+	sw $s1, 16($sp)
+	sw $s2, 12($sp)
+	sw $s3, 8($sp)
+	sw $s4, 4($sp)
+	sw $s5, 0($sp)
+
+	#calcula limite em bytes do programa (num_instrucoes * 4)
+	lw $s0, num_instrucoes
+	sll $s0, $s0, 2
+
+	exec_loop:
+		lw $t0, PC_simulado
+		slt $t1, $t0, $s0
+		beq $t1, $zero, exec_ok #se PC >= limite, terminou o programa
+
+		#1. FETCH: busca instrucao no endereco PC_simulado via ler_palavra
+		move $a0, $t0
+		li $a1, 0 #tipo 0 = FETCH
+		jal ler_palavra
+		bne $v1, $zero, exec_erro_fetch
+
+		#grava instrucao buscada em IR_simulado
+		la $t0, IR_simulado
+		sw $v0, 0($t0)
+
+		#2. PC <- PC + 4
+		la $t0, PC_simulado
+		lw $t1, 0($t0)
+		addi $t1, $t1, 4
+		sw $t1, 0($t0)
+
+		#3. DECODE: extrai campos de IR_simulado
+		lw $t0, IR_simulado
+
+		#opcode (bits 31..26)
+		srl $t1, $t0, 26
+
+		#rs (bits 25..21)
+		srl $s1, $t0, 21
+		andi $s1, $s1, 31
+
+		#rt (bits 20..16)
+		srl $s2, $t0, 16
+		andi $s2, $s2, 31
+
+		#rd (bits 15..11)
+		srl $s3, $t0, 11
+		andi $s3, $s3, 31
+
+		#funct (bits 5..0)
+		andi $t2, $t0, 63
+
+		#imediato 16 bits com extensao de sinal para 32 bits
+		sll $s4, $t0, 16
+		sra $s4, $s4, 16
+
+		#4. EXECUTE: despacho pelo opcode
+		beq $t1, $zero, exec_add #opcode 000000 (formato R)
+
+		li $t3, 8
+		beq $t1, $t3, exec_addi #opcode 001000 (ADDI)
+
+		li $t3, 35
+		beq $t1, $t3, exec_lw #opcode 100011 (LW)
+
+		li $t3, 43
+		beq $t1, $t3, exec_sw #opcode 101011 (SW)
+
+		j exec_erro_inst #opcode invalido
+
+	exec_add:
+		#confirma funct == 32 (100000 = ADD)
+		li $t3, 32
+		bne $t2, $t3, exec_erro_inst
+
+		#le R[rs] e preserva em $s5
+		move $a0, $s1
+		jal ler_reg
+		move $s5, $v0
+
+		#le R[rt]
+		move $a0, $s2
+		jal ler_reg
+
+		#R[rd] <- R[rs] + R[rt] (addu evita trap de overflow)
+		addu $a1, $s5, $v0
+		move $a0, $s3
+		jal escrever_reg
+		j exec_loop
+
+	exec_addi:
+		#le R[rs]
+		move $a0, $s1
+		jal ler_reg
+
+		#R[rt] <- R[rs] + signext(imm)
+		addu $a1, $v0, $s4
+		move $a0, $s2
+		jal escrever_reg
+		j exec_loop
+
+	exec_lw:
+		#le R[rs] e calcula endereco efetivo R[rs] + signext(imm)
+		move $a0, $s1
+		jal ler_reg
+		addu $a0, $v0, $s4
+
+		#le palavra da memoria simulada (tipo 1 = LW)
+		li $a1, 1
+		jal ler_palavra
+		bne $v1, $zero, exec_erro_lw
+
+		#R[rt] <- palavra lida
+		move $a0, $s2
+		move $a1, $v0
+		jal escrever_reg
+		j exec_loop
+
+	exec_sw:
+		#le R[rs] e guarda endereco efetivo em $s5
+		move $a0, $s1
+		jal ler_reg
+		addu $s5, $v0, $s4
+
+		#le R[rt] (valor a gravar)
+		move $a0, $s2
+		jal ler_reg
+
+		#Mem32[addr] <- R[rt]
+		move $a0, $s5
+		move $a1, $v0
+		jal escrever_palavra
+		bne $v1, $zero, exec_erro_sw
+		j exec_loop
+
+	exec_ok:
+		move $v0, $zero
+		j exec_fim
+
+	exec_erro_fetch:
+		li $v0, 1
+		j exec_fim
+
+	exec_erro_inst:
+		li $v0, 2
+		j exec_fim
+
+	exec_erro_lw:
+		li $v0, 3
+		j exec_fim
+
+	exec_erro_sw:
+		li $v0, 4
+
+	exec_fim:
+		#epilogo: restaura $s0..$s5 e $ra da pilha
+		lw $s5, 0($sp)
+		lw $s4, 4($sp)
+		lw $s3, 8($sp)
+		lw $s2, 12($sp)
+		lw $s1, 16($sp)
+		lw $s0, 20($sp)
+		lw $ra, 24($sp)
+		addi $sp, $sp, 28
+		jr $ra
+
 
