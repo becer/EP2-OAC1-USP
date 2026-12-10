@@ -22,16 +22,11 @@ registradores: .space 128
 PC_simulado: .word 0
 IR_simulado: .word 0
 
-# ======================= CACHE (UM UNICO VETOR) =======================
-# Layout logico, definido pelo codigo (144 bytes):
-#   bytes   0..127 : 8 linhas de 16 bytes. Linha k comeca em 16*k:
-#                      +0 valid | +4 tag | +8 palavra0 | +12 palavra1
-#   bytes 128..143 : LRU por linha (so two-way): lru[set] = col a substituir
-# Direto  : linha = INDEX (0..7)         -> 1 col por linha
-# Two-way : linha = SET*2 + VIA (0..7)   -> 2 cols por linha
+
+
 .align 2
-cache: .space 127
-lru_pile: .space 16 # 4 elementos de 4bytes cada
+cache: .space 64 # 8linhas de 8 bytes(1w), 4 linhas de 16 bttes(2w)
+lru_pile: .space 16 # 4 elementos de 4bytes cada lru[i] = i*4
 
 # Parametros
 cache_modo:     .word 0   # 0 = direto, 1 = two-way
@@ -115,6 +110,14 @@ main:
     move $s0, $v0        # carregar desc do arquivo em s0
 
     la $t1, FileBuffer # carregar endereço do buff em t1
+    
+    jal rodar_simulacoes
+    
+    j end
+
+end:
+    li $v0, 10
+    syscall
 
 read_loop:
 
@@ -285,10 +288,6 @@ print_count:
     bne $s5, $zero, end
     jal rodar_simulacoes
 
-end:
-
-    li $v0, 10
-    syscall
 
 reset_maquina:
 	#loop de 32 words para zerar os registradores
@@ -668,7 +667,7 @@ cache_reset:
 	la $t0, cache
 	li $t1, 0
 	cr_loop_cache: #zera mem
-		beq $t1, 127, cr_fim_cache
+		beq $t1, 64, cr_fim_cache
 		addu $t2, $t0, $t1
 		sw $zero, 0($t2)
 		addi $t1, $t1, 4
@@ -685,13 +684,13 @@ cache_reset:
 	cr_fim_stats:
 	la $t0, lru_pile
 	li $t1, 0
-	cr_loop_cache: #zera lru
+	cr_loop_lru: #zera lru
 		beq $t1, 16, cr_fim_cache
 		addu $t2, $t0, $t1
 		sw $zero, 0($t2)
 		addi $t1, $t1, 4
 		j cr_loop_cache
-	cr_fim_cache:
+	cr_fim_lru:
 	sw $zero, ac_seq
 	jr $ra
 
@@ -766,7 +765,7 @@ cache_acessar:
 		#caso one way, subs col 0 
 		li $t7, 0
 		li $t9, 1
-		beq $t5, $t9, ca_vit_ #num de cols == 1
+		beq $t5, $t9, ca_vit_fim #num de cols == 1
 		
        		# Consulta lru
 		la $t9, lru_pile
@@ -795,21 +794,23 @@ cache_acessar:
 		sw $t9, 0($t8)             #valid = 1
 
 	ca_acesso:
-		#aqui o bloco ja esta na cache: t8 = &linha, t7 = col
-		#atualiza LRU (so two-way): a LRU passa a ser a outra col
+		#bloco ja na cache
+		#t8 = &linha, t7 = col acessada, t5 = col/linha, t2 = idx
 		li $t9, 2
-		bne $t5, $t9, ca_op
-		la $t9, cache
-		addi $t9, $t9, 128
-		sll $t0, $t2, 2
-		addu $t9, $t9, $t0
+		bne $t5, $t9, ca_op # jump se one way
+		
+		#update lru
+		la $t9, lru_pile
+		sll $t0, $t2, 2 # idx * 4 (offset lru_pile)
+		addu $t9, $t9, $t0 # &lru + offset
+		
 		li $t0, 1
-		subu $t0, $t0, $t7
+		subu $t0, $t0, $t7 #coluna não acessada = 1 - col acessada
 		sw $t0, 0($t9)
 
 	ca_op:
 		li $t0, 2
-		beq $a1, $t0, ca_escrita
+		beq $a1, $t0, ca_escrita #verifica leitura ou escrita
 
 		#leitura (FETCH/LW): devolve a palavra do bloco
 		sll $t0, $t4, 2
