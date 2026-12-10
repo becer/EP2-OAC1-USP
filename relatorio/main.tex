@@ -1,0 +1,371 @@
+% ============================================================================
+% Template Acadêmico Overleaf — Relatório Técnico (OAC1 - USP)
+% Compilador recomendado no Overleaf: pdfLaTeX
+% ============================================================================
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazilian]{babel}
+\usepackage{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+% Margens (padrão relatório acadêmico Overleaf)
+\geometry{left=2.5cm, right=2.5cm, top=2.5cm, bottom=2.5cm}
+
+% Indentação consistente em todo o documento (parágrafos alinhados à esquerda)
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+
+% Paleta institucional sóbria
+\definecolor{uspblue}{HTML}{1B4965}
+\definecolor{usplight}{HTML}{EEF4F8}
+\definecolor{codebg}{HTML}{F7F8FA}
+\definecolor{codeborder}{HTML}{D0D7DE}
+\definecolor{muted}{HTML}{57606A}
+
+% Quebra limpa de identificadores/nomes de arquivo com underscore
+\newcommand{\us}{\_\allowbreak}
+
+% Coluna tabularx alinhada à esquerda sem espaços esticados
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+% Cabeçalho e rodapé
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textcolor{muted}{Organização e Arquitetura de Computadores I — EP2}}
+\fancyhead[R]{\footnotesize\textcolor{muted}{Simulador MIPS e Cache em Assembly MARS}}
+\fancyfoot[C]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{15pt}
+
+% Estilo de seções
+\titleformat{\section}{\large\bfseries\color{uspblue}}{\thesection}{0.6em}{}[\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{uspblue}}{\thesubsection}{0.5em}{}
+
+% Estilo de blocos de código / saída de terminal
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeborder},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  xleftmargin=0.4em,
+  xrightmargin=0.4em,
+  aboveskip=0.7em,
+  belowskip=0.7em
+}
+
+% Caixa de destaque com espaçamento interno consistente
+\newtcolorbox{destaque}[1]{
+  colback=usplight,
+  colframe=uspblue,
+  fonttitle=\bfseries\small,
+  title=#1,
+  boxrule=0.6pt,
+  arc=3pt,
+  left=10pt,
+  right=10pt,
+  top=8pt,
+  bottom=8pt,
+  before upper={\setlength{\parskip}{0.5em}\setlength{\parindent}{0pt}}
+}
+
+\begin{document}
+
+% ============================================================================
+% CAPA / CABEÇALHO DO RELATÓRIO (Estilo Template Overleaf)
+% ============================================================================
+\begin{titlepage}
+  \centering
+  \vspace*{1cm}
+  {\large\bfseries UNIVERSIDADE DE SÃO PAULO (USP)\par}
+  \vspace{0.3cm}
+  {\normalsize Disciplina: Organização e Arquitetura de Computadores I (OAC1)\par}
+  \vspace{2.2cm}
+
+  \rule{\linewidth}{1.2pt}\\[0.5cm]
+  {\LARGE\bfseries\color{uspblue} Exercício-Programa 2\\[0.2cm]
+  Simulador de Processador MIPS e Cache Unificada\par}
+  \vspace{0.3cm}
+  {\large Implementação Integral em Assembly MIPS no Simulador MARS\par}
+  \rule{\linewidth}{1.2pt}
+
+  \vspace{2cm}
+  \begin{tabular}{@{}r>{\raggedright\arraybackslash}p{8.8cm}@{}}
+    \textbf{Integrantes:} & \textit{Inserir Nome 1 (NUSP)} \\
+                          & \textit{Inserir Nome 2 (NUSP)} \\[0.4cm]
+    \textbf{Arquivo-fonte:} & \texttt{main.asm} \\
+    \textbf{Simulador:} & MARS 4.5 (MIPS Assembler and Runtime Simulator) \\
+    \textbf{Conjunto de instruções:} & \texttt{ADD}, \texttt{ADDI}, \texttt{LW} e \texttt{SW} \\
+    \textbf{Organizações comparadas:} & Mapeamento Direto vs.\ Two-Way Set Associative (LRU) \\
+  \end{tabular}
+
+  \vfill
+  {\normalsize São Paulo — 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+% 1. INTRODUÇÃO E OBJETIVO
+% ============================================================================
+\section{Introdução e Especificação da Máquina Simulada}
+
+Este relatório documenta o desenvolvimento, a validação e a análise comparativa de desempenho do Exercício-Programa 2 (EP2) de Organização e Arquitetura de Computadores I. O projeto consiste em um \textbf{interpretador de instruções MIPS com simulação de memória cache unificada}, implementado integralmente em Assembly MIPS para o simulador \textbf{MARS}.
+
+Diferentemente da execução nativa de instruções pelo MARS, o programa desenvolvido lê um arquivo texto contendo instruções de 32 bits codificadas em ASCII (\texttt{'0'} e \texttt{'1'}), valida e converte cada linha para sua palavra binária, carrega o programa na memória principal simulada e executa o ciclo \textit{Fetch--Decode--Execute} passando obrigatoriamente pela cache simulada em todas as buscas de instrução (\texttt{FETCH}) e acessos a dados (\texttt{LW} e \texttt{SW}).
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Parâmetros arquiteturais da máquina e da cache simulada.}
+  \label{tab:specs}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.6cm}L@{}}
+    \toprule
+    \textbf{Componente / Parâmetro} & \textbf{Especificação} \\
+    \midrule
+    Palavra e registradores (\texttt{R0--R31}) & 32 bits (\texttt{R0} permanentemente igual a 0) \\
+    Memória principal simulada (RAM) & 1024 bytes (endereços \texttt{0..252} código; \texttt{256..1020} dados) \\
+    Tamanho máximo do programa & 64 instruções (256 bytes) \\
+    Conjunto de instruções & \texttt{ADD} (R), \texttt{ADDI} (I), \texttt{LW} (I) e \texttt{SW} (I) \\
+    Capacidade útil da cache unificada & 64 bytes de dados (8 blocos de 8 bytes = 2 palavras/bloco) \\
+    Mapeamento Direto & 8 linhas $\times$ 1 via — \texttt{TAG(4) | INDEX(3) | OFFSET(3)} \\
+    Two-Way Set Associative & 4 conjuntos $\times$ 2 vias — \texttt{TAG(5) | SET(2) | OFFSET(3)} \\
+    Política de substituição (Two-Way) & LRU (\textit{Least Recently Used}), 1 bit por conjunto \\
+    Políticas de escrita (\texttt{SW}) & \textit{Write-through} + \textit{Write-allocate} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ============================================================================
+% 2. ARQUITETURA DA IMPLEMENTAÇÃO EM ASSEMBLY MIPS
+% ============================================================================
+\section{Arquitetura e Organização do Código (\texttt{main.asm})}
+
+Toda a lógica do simulador foi organizada em sub-rotinas modulares respeitando a convenção MIPS de registradores (\texttt{\$a0--\$a3} para argumentos, \texttt{\$v0--\$v1} para retornos, \texttt{\$t0--\$t9} temporários e salvamento de \texttt{\$ra} e \texttt{\$s*} na pilha \texttt{\$sp} em funções não-folha).
+
+\subsection{Estruturas de Dados em \texttt{.data}}
+
+\begin{itemize}[leftmargin=1.4em, itemsep=0.35em]
+  \item \textbf{Leitura do arquivo:} \texttt{FileDir} (caminho do arquivo de entrada), \texttt{FileBuffer} (buffer de leitura de 1 byte), \texttt{programa} (256 bytes para até 64 instruções convertidas) e \texttt{num\us instrucoes} (quantidade de instruções carregadas).
+  \item \textbf{Estado da CPU simulada:} \texttt{memoria} (RAM de 1024 bytes), vetor \texttt{registradores} (128 bytes = 32 words para \texttt{R0--R31}), \texttt{PC\us simulado} e \texttt{IR\us simulado}.
+  \item \textbf{Cache parametrizável:} vetor \texttt{cache} de \textbf{128 bytes} (8 slots de 16 bytes cada: \texttt{valid} [4 B], \texttt{tag} [4 B], \texttt{palavra0} [4 B] e \texttt{palavra1} [4 B], totalizando 64 bytes de dados úteis + 64 bytes de metadados alinhados em palavra), reutilizado tanto no mapeamento direto ($8 \times 1$) quanto no two-way ($4 \times 2$); vetor \texttt{lru\us pile} (4 words, 1 por conjunto) indicando a próxima via a ser substituída; e parâmetros \texttt{cache\us modo}, \texttt{cache\us cols}, \texttt{idx\us mask} e \texttt{tag\us size}.
+  \item \textbf{Estatísticas e rastreamento:} vetor \texttt{stats} (32 bytes contendo HITs e MISSes separados para \texttt{FETCH}, \texttt{LW} e \texttt{SW}, total de substituições de linhas válidas e contador sequencial de acessos) e variáveis do último acesso (\texttt{ac\us seq}, \texttt{ac\us tipo}, \texttt{ac\us addr}, \texttt{ac\us bloco}, \texttt{ac\us idx}, \texttt{ac\us tag}, \texttt{ac\us hit}, \texttt{ac\us subst}).
+\end{itemize}
+
+\subsection{Decomposição das Rotinas em \texttt{.text}}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Principais sub-rotinas implementadas em \texttt{main.asm}.}
+  \label{tab:rotinas}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.9cm}L@{}}
+    \toprule
+    \textbf{Rotina} & \textbf{Responsabilidade} \\
+    \midrule
+    \texttt{read\us loop}\newline\texttt{finish\us line} & Abre o arquivo via syscall 13, lê bytes via syscall 14, trata LF/CRLF e linhas vazias, rejeita caracteres $\notin \{\texttt{'0'},\texttt{'1'}\}$, linhas $\neq 32$ bits, arquivos vazios e $> 64$ instruções, acumulando os bits em palavras de 32 bits e fechando via syscall 16. \\
+    \addlinespace[4pt]
+    \texttt{reset\us maquina} & Zera \texttt{registradores}, \texttt{memoria}, \texttt{PC\us simulado} e \texttt{IR\us simulado}, e copia \texttt{num\us instrucoes} palavras de \texttt{programa} para \texttt{memoria[0..4N-4]}. \\
+    \addlinespace[4pt]
+    \texttt{ler\us reg}\newline\texttt{escrever\us reg} & Lê e escreve em \texttt{R[0..31]} na memória simulada, ignorando silenciosamente qualquer tentativa de escrita em \texttt{R0}. \\
+    \addlinespace[4pt]
+    \texttt{ler\us palavra}\newline\texttt{escrever\us palavra} & Validam alinhamento (\texttt{addr \& 3 == 0}) e limites (\texttt{0..4N-4} para \texttt{FETCH}; \texttt{256..1020} para \texttt{LW}/\texttt{SW}), encaminhando acessos válidos para \texttt{cache\us acessar}. \\
+    \addlinespace[4pt]
+    \texttt{executar\us programa} & Implementa o ciclo \textit{Fetch--Decode--Execute}: busca via \texttt{ler\us palavra}, atualiza \texttt{PC += 4}, extrai campos (\texttt{opcode}, \texttt{rs}, \texttt{rt}, \texttt{rd}, \texttt{funct}, \texttt{imm} com extensão de sinal via \texttt{sll 16} + \texttt{sra 16}) e executa \texttt{ADD}, \texttt{ADDI}, \texttt{LW} e \texttt{SW} com \texttt{addu}. \\
+    \addlinespace[4pt]
+    \texttt{configurar\us cache}\newline\texttt{cache\us reset} & Configura máscaras/deslocamentos para mapeamento direto (\texttt{cols=1}, \texttt{idx\us mask=7}, \texttt{tag\us size=3}) ou two-way (\texttt{cols=2}, \texttt{idx\us mask=3}, \texttt{tag\us size=2}) e invalida todos os 128 bytes da cache, \texttt{lru\us pile} e \texttt{stats}. \\
+    \addlinespace[4pt]
+    \texttt{cache\us acessar} & Decompõe o endereço em bloco, índice/conjunto, tag e palavra do bloco; verifica HIT/MISS; escolhe via inválida ou vítima LRU em MISS; carrega bloco completo de 8 bytes da RAM; aplica \textit{write-through} + \textit{write-allocate} em \texttt{SW}; atualiza LRU, estatísticas e chama \texttt{imprimir\us traco}. \\
+    \addlinespace[4pt]
+    \texttt{rodar\us simulacoes}\newline\texttt{imprimir\us relatorio} & Executa o programa duas vezes de forma independente (direto e two-way), reinicializando máquina e cache entre execuções, e exibe taxas globais e por tipo (\texttt{FETCH}, \texttt{LW}, \texttt{SW}) com duas casas decimais arredondadas. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\newpage
+% ============================================================================
+% 3. INSTRUÇÕES DE EXECUÇÃO NO MARS
+% ============================================================================
+\section{Instruções para Execução no MARS}
+
+O arquivo de entrada padrão está configurado na diretiva \texttt{FileDir} no início da seção \texttt{.data} de \texttt{main.asm} (\texttt{"programa1.txt"}). Para testar outros arquivos da pasta \texttt{testes/}, basta alterar essa string (por exemplo, \texttt{"testes/teste2\us lru\us conflito.txt"}).
+
+\subsection{Execução via Interface Gráfica (MARS GUI)}
+\begin{enumerate}[leftmargin=1.5em, itemsep=0.25em]
+  \item Inicie o MARS a partir do diretório raiz do projeto (onde está \texttt{programa1.txt}) para que o caminho relativo seja localizado corretamente.
+  \item Abra o arquivo \texttt{main.asm} (\textit{File $\rightarrow$ Open}).
+  \item Monte o código em \textit{Run $\rightarrow$ Assemble} (\texttt{F3}).
+  \item Execute em \textit{Run $\rightarrow$ Go} (\texttt{F5}) e acompanhe o rastreamento e o relatório final na aba \textit{Run I/O}.
+\end{enumerate}
+
+\subsection{Execução via Linha de Comando (Terminal / Emacs)}
+No diretório raiz do projeto, execute via Java ou pelo wrapper \texttt{mars-mips}:
+\begin{lstlisting}
+java -jar /usr/share/java/mars-mips/Mars.jar nc sm main.asm
+\end{lstlisting}
+As opções \texttt{nc} e \texttt{sm} ocultam o cabeçalho de copyright do MARS e iniciam a execução diretamente no rótulo \texttt{main}.
+
+% ============================================================================
+% 4. RESULTADOS DO PROGRAMA DE EXEMPLO (programa1.txt)
+% ============================================================================
+\section{Saída e Resultados do Programa de Teste (\texttt{programa1.txt})}
+
+O programa de referência fornecido na especificação (\texttt{programa1.txt}) contém cinco instruções:
+\begin{lstlisting}
+1. ADDI R8, R0, 42     # 0x2008002A (end. 0)
+2. SW   R8, 512(R0)    # 0xAC080200 (end. 4)  -> bloco 64
+3. SW   R8, 576(R0)    # 0xAC080240 (end. 8)  -> bloco 72
+4. LW   R9, 512(R0)    # 0x8C090200 (end. 12) -> bloco 64
+5. LW   R10, 576(R0)   # 0x8C0A0240 (end. 16) -> bloco 72
+\end{lstlisting}
+
+Ao final da execução funcional em ambas as organizações, verifica-se $R8 = R9 = R10 = 42$, $\text{Mem32}[512] = \text{Mem32}[576] = 42$ e $PC = 20$.
+
+\subsection{Rastreamento Gerado pelo Simulador}
+
+\noindent\begin{minipage}{\linewidth}
+\textbf{Cache com Mapeamento Direto:}
+\begin{lstlisting}
+===== CACHE MAPEAMENTO DIRETO =====
+#1 FETCH  end=0   bloco=0  tag=0 idx/set=0 off=0  MISS
+#2 FETCH  end=4   bloco=0  tag=0 idx/set=0 off=4  HIT
+#3 SW     end=512 bloco=64 tag=8 idx/set=0 off=0  MISS +SUBSTITUICAO
+#4 FETCH  end=8   bloco=1  tag=0 idx/set=1 off=0  MISS
+#5 SW     end=576 bloco=72 tag=9 idx/set=0 off=0  MISS +SUBSTITUICAO
+#6 FETCH  end=12  bloco=1  tag=0 idx/set=1 off=4  HIT
+#7 LW     end=512 bloco=64 tag=8 idx/set=0 off=0  MISS +SUBSTITUICAO
+#8 FETCH  end=16  bloco=2  tag=0 idx/set=2 off=0  MISS
+#9 LW     end=576 bloco=72 tag=9 idx/set=0 off=0  MISS +SUBSTITUICAO
+\end{lstlisting}
+\end{minipage}
+
+\noindent\begin{minipage}{\linewidth}
+\textbf{Cache Two-Way Set Associative (LRU):}
+\begin{lstlisting}
+===== CACHE TWO-WAY (LRU) =====
+#1 FETCH  end=0   bloco=0  tag=0  idx/set=0 off=0  MISS
+#2 FETCH  end=4   bloco=0  tag=0  idx/set=0 off=4  HIT
+#3 SW     end=512 bloco=64 tag=16 idx/set=0 off=0  MISS
+#4 FETCH  end=8   bloco=1  tag=0  idx/set=1 off=0  MISS
+#5 SW     end=576 bloco=72 tag=18 idx/set=0 off=0  MISS +SUBSTITUICAO
+#6 FETCH  end=12  bloco=1  tag=0  idx/set=1 off=4  HIT
+#7 LW     end=512 bloco=64 tag=16 idx/set=0 off=0  HIT
+#8 FETCH  end=16  bloco=2  tag=0  idx/set=2 off=0  MISS
+#9 LW     end=576 bloco=72 tag=18 idx/set=0 off=0  HIT
+\end{lstlisting}
+\end{minipage}
+
+\subsection{Comparativo das Estatísticas}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Comparação de desempenho entre Mapeamento Direto e Two-Way (LRU) em \texttt{programa1.txt}.}
+  \label{tab:comp_prog1}
+  \begin{tabularx}{\textwidth}{@{}Lrr@{}}
+    \toprule
+    \textbf{Métrica} & \textbf{Mapeamento Direto} & \textbf{Two-Way (LRU)} \\
+    \midrule
+    Total de acessos (Global) & 9 & 9 \\
+    HITs globais & 2 & 4 \\
+    MISSes globais & 7 & 5 \\
+    Taxa de HIT global & 22,22\% & 44,44\% \\
+    Taxa de MISS global & 77,78\% & 55,56\% \\
+    Substituições de linhas válidas & 4 & 1 \\
+    \midrule
+    \texttt{FETCH} (Acessos / HITs / MISSes / Taxa HIT) & 5 / 2 / 3 / 40,00\% & 5 / 2 / 3 / 40,00\% \\
+    \texttt{LW} (Acessos / HITs / MISSes / Taxa HIT) & 2 / 0 / 2 / 0,00\% & 2 / 2 / 0 / 100,00\% \\
+    \texttt{SW} (Acessos / HITs / MISSes / Taxa HIT) & 2 / 0 / 2 / 0,00\% & 2 / 0 / 2 / 0,00\% \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ============================================================================
+% 5. ANÁLISE COMPARATIVA (QUESTÕES DO SLIDE 30)
+% ============================================================================
+\section{Análise Comparativa dos Resultados}
+
+Esta seção responde diretamente às questões propostas para o relatório na especificação do EP.
+
+\begin{destaque}{1. Por que a cache Two-Way obteve mais HITs?}
+Os endereços de dados 512 e 576 pertencem aos blocos $\lfloor 512/8 \rfloor = 64$ e $\lfloor 576/8 \rfloor = 72$. Na cache de \textbf{mapeamento direto} (8 linhas), ambos disputam exclusivamente a \textbf{linha 0}, pois $64 \bmod 8 = 72 \bmod 8 = 0$ (além do próprio bloco de instruções 0). Assim, cada acesso de dados expulsa o bloco anterior da linha 0 (\textit{thrashing} por \textbf{faltas de conflito}): o \texttt{SW 576} expulsa o bloco 64, o \texttt{LW 512} sofre MISS e expulsa o bloco 72, e o \texttt{LW 576} sofre novamente MISS — totalizando 4 substituições e 0\% de HIT em \texttt{LW}.
+
+Na cache \textbf{two-way} (4 conjuntos $\times$ 2 vias), embora ambos ainda pertençam ao \textbf{conjunto 0} ($64 \bmod 4 = 72 \bmod 4 = 0$), cada conjunto possui \textbf{duas vias}. O \texttt{SW 512} ocupa a via livre (sem substituição) e o \texttt{SW 576} substitui apenas o bloco 0 (que era o menos recentemente utilizado pela política LRU). Com isso, os blocos 64 e 72 passam a coexistir simultaneamente no conjunto 0, garantindo \textbf{HIT nos dois \texttt{LW} subsequentes} (100\% de HIT em \texttt{LW}), dobrando a taxa global de HIT de 22,22\% para 44,44\% e reduzindo as substituições de 4 para 1.
+\end{destaque}
+
+\begin{destaque}{2. O que aconteceria se o tamanho do bloco fosse alterado?}
+Mantendo a capacidade total fixa em 64 bytes, alterar o tamanho do bloco cria um compromisso direto entre \textbf{localidade espacial} e \textbf{faltas por conflito}:
+\begin{itemize}[leftmargin=1.4em, itemsep=0.35em]
+  \item \textbf{Aumentando o bloco (ex.: 16 bytes = 4 palavras):} a cache passa a ter apenas 4 linhas (direto) ou 2 conjuntos $\times$ 2 vias (two-way). A busca sequencial de instruções (\texttt{FETCH}) melhora consideravelmente: o primeiro acesso ao endereço 0 já traz as 4 primeiras instruções (\texttt{0, 4, 8, 12}), gerando \textbf{3 HITs e apenas 2 MISSes} em \texttt{FETCH} (60\% de HIT contra 40\% com 8 bytes). Por outro lado, o número reduzido de conjuntos aumenta a probabilidade de conflitos em programas maiores e eleva o custo de transferência por MISS. Em \texttt{programa1.txt}, os endereços 512 (bloco 32) e 576 (bloco 36) continuariam colidindo no índice 0 ($32 \bmod 4 = 36 \bmod 4 = 0$).
+  \item \textbf{Diminuindo o bloco (ex.: 4 bytes = 1 palavra):} a cache dobra o número de linhas/conjuntos (16 linhas no direto; 8 conjuntos no two-way), mas \textbf{perde totalmente o aproveitamento da localidade espacial}. Cada instrução de 4 bytes ocupa um bloco isolado, fazendo todas as 5 buscas \texttt{FETCH} resultarem em MISS (0\% de HIT em \texttt{FETCH}). Em \texttt{programa1.txt}, os blocos 128 (end.\ 512) e 144 (end.\ 576) ainda colidiriam no mapeamento direto ($128 \bmod 16 = 144 \bmod 16 = 0$), derrubando a taxa de HIT global do direto para 0\% e do two-way para apenas 22,22\% (2 HITs nos \texttt{LW}).
+\end{itemize}
+\end{destaque}
+
+\begin{destaque}{3. E se a capacidade da cache fosse duplicada?}
+Duplicando a capacidade de 64 bytes para \textbf{128 bytes} (mantendo blocos de 8 bytes), o mapeamento direto passa a ter \textbf{16 linhas} (\texttt{TAG(3) | INDEX(4) | OFFSET(3)}) e o two-way passa a ter \textbf{8 conjuntos $\times$ 2 vias} (\texttt{TAG(4) | SET(3) | OFFSET(3)}).
+
+Nesse cenário, os índices dos blocos 64 e 72 ficam:
+\begin{align*}
+  \text{Direto (16 linhas):} &\quad 64 \bmod 16 = 0, \qquad 72 \bmod 16 = 8, \\
+  \text{Two-Way (8 conjuntos):} &\quad 64 \bmod 8 = 0, \qquad\;\; 72 \bmod 8 = 0 \text{ (mas com 2 vias)}.
+\end{align*}
+Como os blocos 64 e 72 agora ocupam linhas distintas (0 e 8) mesmo no \textbf{mapeamento direto}, as faltas de conflito entre os dados desaparecem completamente: o mapeamento direto passa a acertar ambos os \texttt{LW}, igualando o desempenho do two-way em \textbf{4 HITs, 5 MISSes (44,44\% de HIT)} e reduzindo suas substituições de 4 para apenas 1 (substituição do bloco de código 0 pelo bloco de dados 64 na linha 0). Já no two-way, os blocos 64 e 72 convivem no conjunto 0 após a substituição do bloco 0, mantendo 4 HITs, 5 MISSes e 1 substituição.
+\end{destaque}
+
+% ============================================================================
+% 6. SUÍTE DE TESTES OBRIGATÓRIOS
+% ============================================================================
+\section{Validação com a Suíte de Testes Obrigatórios}
+
+Além de \texttt{programa1.txt}, foram construídos 7 casos de teste em \texttt{testes/} cobrindo integralmente os requisitos de verificação da especificação:
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Resumo dos testes obrigatórios executados no MARS e resultados obtidos.}
+  \label{tab:testes}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{4.3cm}L@{}}
+    \toprule
+    \textbf{Arquivo de Teste} & \textbf{Objetivo Validado} & \textbf{Resultado Verificado} \\
+    \midrule
+    \texttt{teste1\us aritmetica\us r0\us coerencia.txt} & Escrita ignorada em \texttt{R0}, imediato positivo e negativo (\texttt{-20}, \texttt{-5}), \texttt{ADD}, acessos repetidos ao mesmo bloco (32) e coerência cache/RAM após \texttt{SW}. & $R0=0$, $R1=50$, $R2=30$, $R3=80$, $R4=75$, $R5=80$, $R6=75$, $R7=30$, $\text{Mem}[256]=30$, $\text{Mem}[260]=75$. Ambas as caches: 17 acessos, 10 HITs (58,82\%), 7 MISSes, 1 substituição. \\
+    \addlinespace[4pt]
+    \texttt{teste2\us lru\us conflito.txt} & Conflito de 3 blocos no mesmo índice/conjunto (blocos 64, 72 e 80) diferenciando política \textbf{LRU} real de FIFO. & Direto: 15 acessos, 4 HITs (26,67\%), 7 subst., 0\% HIT em \texttt{LW}. Two-Way (LRU): 15 acessos, 7 HITs (46,67\%), 3 subst., 75,00\% HIT em \texttt{LW} (mantém bloco 64 e expulsa bloco 72 por LRU). \\
+    \addlinespace[4pt]
+    \texttt{teste3\us erro\us desalinhado.txt} & Endereço desalinhado em \texttt{SW} (end.\ 514). & Detecta erro sem travar: \texttt{Erro na execucao simulada, codigo: 4} após 2 \texttt{FETCH}. \\
+    \addlinespace[4pt]
+    \texttt{teste4\us erro\us fora\us memoria.txt} & Endereço fora da RAM em \texttt{LW} (end.\ 1024). & Detecta erro sem travar: \texttt{Erro na execucao simulada, codigo: 3} após 1 \texttt{FETCH}. \\
+    \addlinespace[4pt]
+    \texttt{teste5\us erro\us linha\us 31bits.txt} & Linha com menos de 32 bits. & Rejeita na leitura com código \texttt{-3} (\texttt{invalid\us line}). \\
+    \addlinespace[4pt]
+    \texttt{teste6\us erro\us char\us invalido.txt} & Caractere diferente de \texttt{'0'} e \texttt{'1'}. & Rejeita na leitura com código \texttt{-4} (\texttt{invalid\us char}). \\
+    \addlinespace[4pt]
+    \texttt{teste7\us erro\us vazio.txt} & Arquivo de entrada vazio. & Rejeita na leitura com código \texttt{-6} (\texttt{empty\us program}). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ============================================================================
+% 7. CONCLUSÃO
+% ============================================================================
+\section{Conclusão}
+
+A implementação integral do simulador de processador MIPS e cache unificada em Assembly MARS atingiu todos os requisitos funcionais e de análise de desempenho previstos no EP2. Os resultados experimentais demonstraram na prática como a associatividade por conjunto de duas vias com substituição LRU mitiga faltas de conflito severas observadas no mapeamento direto — dobrando a taxa de HIT no programa de referência (22,22\% para 44,44\%) e elevando a taxa de HIT de 26,67\% para 46,67\% no cenário de conflito com três blocos no mesmo conjunto — além de garantir detecção segura de erros de entrada, alinhamento e limites de memória.
+
+\end{document}

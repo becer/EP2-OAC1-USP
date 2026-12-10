@@ -25,7 +25,7 @@ IR_simulado: .word 0
 
 
 .align 2
-cache: .space 64 # 8linhas de 8 bytes(1w), 4 linhas de 16 bttes(2w)
+cache: .space 128 # 8 slots de 16 bytes (valid, tag, word0, word1) = 64B dados + 64B metadados
 lru_pile: .space 16 # 4 elementos de 4bytes cada lru[i] = i*4
 
 # Parametros
@@ -110,14 +110,6 @@ main:
     move $s0, $v0        # carregar desc do arquivo em s0
 
     la $t1, FileBuffer # carregar endereço do buff em t1
-    
-    jal rodar_simulacoes
-    
-    j end
-
-end:
-    li $v0, 10
-    syscall
 
 read_loop:
 
@@ -240,7 +232,7 @@ check_program:
 
 open_error:
     li $s5, 1
-    j end
+    j print_result
 
 read_error:
     li $s5, 2
@@ -288,6 +280,9 @@ print_count:
     bne $s5, $zero, end
     jal rodar_simulacoes
 
+end:
+    li $v0, 10
+    syscall
 
 reset_maquina:
 	#loop de 32 words para zerar os registradores
@@ -667,7 +662,7 @@ cache_reset:
 	la $t0, cache
 	li $t1, 0
 	cr_loop_cache: #zera mem
-		beq $t1, 64, cr_fim_cache
+		beq $t1, 128, cr_fim_cache
 		addu $t2, $t0, $t1
 		sw $zero, 0($t2)
 		addi $t1, $t1, 4
@@ -685,11 +680,11 @@ cache_reset:
 	la $t0, lru_pile
 	li $t1, 0
 	cr_loop_lru: #zera lru
-		beq $t1, 16, cr_fim_cache
+		beq $t1, 16, cr_fim_lru
 		addu $t2, $t0, $t1
 		sw $zero, 0($t2)
 		addi $t1, $t1, 4
-		j cr_loop_cache
+		j cr_loop_lru
 	cr_fim_lru:
 	sw $zero, ac_seq
 	jr $ra
